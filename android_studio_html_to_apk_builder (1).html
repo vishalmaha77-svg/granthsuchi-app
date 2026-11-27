@@ -1,0 +1,813 @@
+<!DOCTYPE html>
+<html lang="mr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#2B2D30" />
+  <title>Android Studio — HTML to APK Builder</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    html { -webkit-text-size-adjust: 100%; }
+    body { font-family: 'Noto Sans Devanagari', 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #1E1F22; color: #DFE1E5; margin: 0; -webkit-tap-highlight-color: transparent; padding-bottom: env(safe-area-inset-bottom); }
+    .ide-scroll { -webkit-overflow-scrolling: touch; }
+    .ide-scroll::-webkit-scrollbar { width: 7px; height: 7px; }
+    .ide-scroll::-webkit-scrollbar-thumb { background: #393B40; border-radius: 9999px; }
+    textarea, code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+    .modal-bg { background: rgba(15, 16, 18, 0.78); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
+    button, input, select { touch-action: manipulation; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Top Toolbar -->
+  <header class="bg-[#2B2D30] border-b border-[#393B40] px-3 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+    <div class="flex items-center gap-2.5">
+      <div class="w-8 h-8 rounded-lg bg-emerald-500/20 border border-emerald-400/40 flex items-center justify-center text-emerald-400">
+        <i data-lucide="smartphone" class="w-4 h-4"></i>
+      </div>
+      <div>
+        <div id="hdrTitle" class="font-bold text-sm text-white">Android Studio — HTML ते APK बिल्डर</div>
+        <div id="hdrSub" class="text-[11px] text-slate-400">PC • Tablet • Mobile Compatible</div>
+      </div>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2">
+      <div class="relative">
+        <button id="buildMenuBtn" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold shadow transition">
+          <i data-lucide="hammer" class="w-3.5 h-3.5"></i>
+          <span id="buildMenuTxt">Build APK(s)</span>
+          <i data-lucide="chevron-down" class="w-3.5 h-3.5"></i>
+        </button>
+        <div id="buildMenuPop" class="hidden absolute right-0 mt-1.5 w-64 bg-[#2B2D30] border border-[#393B40] rounded-xl shadow-2xl py-1.5 z-50 text-xs">
+          <button id="actionBuildApk" type="button" class="w-full text-left px-3.5 py-2.5 hover:bg-[#393B40] text-emerald-300 font-semibold flex items-center gap-2">
+            <i data-lucide="package-check" class="w-4 h-4"></i>
+            <span id="optBuildApk">Build Bundle(s) / APK(s) → Build APK(s)</span>
+          </button>
+          <button id="actionBuildZip" type="button" class="w-full text-left px-3.5 py-2.5 hover:bg-[#393B40] text-slate-200 flex items-center gap-2">
+            <i data-lucide="folder-archive" class="w-4 h-4"></i>
+            <span id="optBuildZip">Export Android Project + Auto-APK (.zip)</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="flex items-center bg-[#1E1F22] rounded-lg p-0.5 border border-[#393B40]">
+        <button id="langMrBtn" type="button" class="px-2 py-1 rounded text-xs font-semibold">मराठी</button>
+        <button id="langEnBtn" type="button" class="px-2 py-1 rounded text-xs font-semibold">EN</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Mobile/Tablet Quick Panel Switcher -->
+  <div class="lg:hidden bg-[#25272B] border-b border-[#393B40] px-3 py-2 grid grid-cols-3 gap-1.5 text-xs font-semibold">
+    <button type="button" data-pane="config" class="mob-pane-btn py-1.5 rounded-lg text-center"></button>
+    <button type="button" data-pane="code" class="mob-pane-btn py-1.5 rounded-lg text-center"></button>
+    <button type="button" data-pane="preview" class="mob-pane-btn py-1.5 rounded-lg text-center"></button>
+  </div>
+
+  <!-- Main IDE Workspace -->
+  <main class="flex-1 grid grid-cols-1 lg:grid-cols-12 min-h-0">
+
+    <!-- Left Panel: App Config & Project Tree -->
+    <section id="pane-config" class="lg:col-span-3 bg-[#2B2D30] border-b lg:border-b-0 lg:border-r border-[#393B40] p-4 space-y-4 overflow-y-auto ide-scroll">
+      <div class="text-xs font-bold uppercase tracking-wider text-emerald-400 flex items-center gap-1.5">
+        <i data-lucide="sliders" class="w-3.5 h-3.5"></i>
+        <span id="cfgHeading">अ‍ॅप सेटिंग्ज (App Config)</span>
+      </div>
+
+      <div class="space-y-3 text-xs">
+        <div>
+          <label id="lblAppName" for="appNameInput" class="block text-slate-300 font-semibold mb-1"></label>
+          <input id="appNameInput" type="text" value="श्री गोपीराज ग्रंथसूची" class="w-full px-3 py-2 rounded-lg bg-[#1E1F22] border border-[#393B40] text-white focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+        </div>
+        <div>
+          <label id="lblPkg" for="pkgInput" class="block text-slate-300 font-semibold mb-1"></label>
+          <input id="pkgInput" type="text" value="com.vishal.granthsuchi" class="w-full px-3 py-2 rounded-lg bg-[#1E1F22] border border-[#393B40] text-white focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label id="lblVer" for="verInput" class="block text-slate-300 font-semibold mb-1"></label>
+            <input id="verInput" type="text" value="1.0.0" class="w-full px-3 py-2 rounded-lg bg-[#1E1F22] border border-[#393B40] text-white" />
+          </div>
+          <div>
+            <label id="lblSdk" for="sdkInput" class="block text-slate-300 font-semibold mb-1"></label>
+            <input id="sdkInput" type="number" value="34" min="24" max="35" class="w-full px-3 py-2 rounded-lg bg-[#1E1F22] border border-[#393B40] text-white" />
+          </div>
+        </div>
+        <div>
+          <label id="lblUploadHtml" for="htmlFileInput" class="block text-slate-300 font-semibold mb-1"></label>
+          <input id="htmlFileInput" type="file" accept=".html,.htm" class="w-full text-[11px] text-slate-300 file:mr-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-emerald-600/20 file:text-emerald-300 file:font-semibold hover:file:bg-emerald-600/30" />
+        </div>
+        <div class="space-y-1.5 pt-1">
+          <label class="flex items-center gap-2 cursor-pointer">
+            <input id="permInternet" type="checkbox" checked class="accent-emerald-500" />
+            <span id="lblPermNet">INTERNET Permission</span>
+          </label>
+          <label class="flex items-center gap-2 cursor-pointer">
+            <input id="permStorage" type="checkbox" checked class="accent-emerald-500" />
+            <span id="lblPermStorage">File / Photo Upload Support</span>
+          </label>
+        </div>
+      </div>
+
+      <div class="pt-3 border-t border-[#393B40] space-y-2">
+        <div id="treeTitle" class="text-xs font-bold uppercase tracking-wider text-slate-400"></div>
+        <div class="text-[11px] font-mono text-slate-300 space-y-1 bg-[#1E1F22] p-3 rounded-lg border border-[#393B40]">
+          <div>📁 MyHtmlApkApp/</div>
+          <div class="pl-3 text-sky-300">├── .github/workflows/build-apk.yml</div>
+          <div class="pl-3">├── build.gradle</div>
+          <div class="pl-3">├── settings.gradle</div>
+          <div class="pl-3">└── app/</div>
+          <div class="pl-6">├── build.gradle</div>
+          <div class="pl-6">└── src/main/</div>
+          <div class="pl-9">├── AndroidManifest.xml</div>
+          <div class="pl-9">├── java/.../MainActivity.java</div>
+          <div class="pl-9">├── res/values/strings.xml</div>
+          <div class="pl-9 text-emerald-400">└── assets/index.html</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Center Panel: Suggestion Box + Code Tabs -->
+    <section id="pane-code" class="lg:col-span-5 bg-[#1E1F22] border-b lg:border-b-0 lg:border-r border-[#393B40] flex flex-col min-h-[480px]">
+      <div class="p-3 bg-[#25272B] border-b border-[#393B40] space-y-2">
+        <div class="flex items-center justify-between">
+          <span id="sugBoxTitle" class="text-xs font-bold text-amber-300 flex items-center gap-1.5">
+            <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+            <span></span>
+          </span>
+        </div>
+        <div class="flex gap-2">
+          <input id="sugInput" type="text" class="flex-1 px-3 py-1.5 rounded-lg bg-[#141517] border border-[#393B40] text-xs text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-500" />
+          <button id="applySugBtn" type="button" class="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold shrink-0 transition"></button>
+        </div>
+        <div id="sugChips" class="flex flex-wrap gap-1.5"></div>
+      </div>
+
+      <div class="bg-[#2B2D30] border-b border-[#393B40] px-2 pt-2 flex items-center gap-1 overflow-x-auto ide-scroll">
+        <button type="button" data-tab="html" class="code-tab px-3 py-1.5 rounded-t-lg text-xs font-semibold border-b-2 shrink-0"></button>
+        <button type="button" data-tab="java" class="code-tab px-3 py-1.5 rounded-t-lg text-xs font-semibold border-b-2 shrink-0"></button>
+        <button type="button" data-tab="manifest" class="code-tab px-3 py-1.5 rounded-t-lg text-xs font-semibold border-b-2 shrink-0"></button>
+        <button type="button" data-tab="gradle" class="code-tab px-3 py-1.5 rounded-t-lg text-xs font-semibold border-b-2 shrink-0"></button>
+        <button type="button" data-tab="workflow" class="code-tab px-3 py-1.5 rounded-t-lg text-xs font-semibold border-b-2 shrink-0"></button>
+      </div>
+
+      <div class="flex-1 flex flex-col p-3 space-y-2 min-h-[260px]">
+        <div class="flex items-center justify-between">
+          <span id="editorHint" class="text-[11px] text-slate-400"></span>
+          <button id="copyCodeBtn" type="button" class="px-2.5 py-1 rounded bg-[#2B2D30] hover:bg-[#393B40] text-xs text-slate-200 border border-[#393B40]">Copy</button>
+        </div>
+        <textarea id="htmlEditor" spellcheck="false" class="flex-1 w-full bg-[#141517] border border-[#393B40] rounded-xl p-3 text-xs text-emerald-300 leading-relaxed resize-none focus:outline-none focus:ring-2 focus:ring-emerald-500"></textarea>
+        <pre id="readonlyCodeView" class="hidden flex-1 w-full bg-[#141517] border border-[#393B40] rounded-xl p-3 text-xs text-sky-300 leading-relaxed overflow-auto ide-scroll"></pre>
+      </div>
+    </section>
+
+    <!-- Right Panel: Live Emulator Preview (Mobile / Tablet / PC toggle) -->
+    <section id="pane-preview" class="lg:col-span-4 bg-[#18191C] p-4 flex flex-col items-center justify-center space-y-3">
+      <div class="w-full flex items-center justify-between max-w-[360px]">
+        <span id="emuTitle" class="text-xs font-bold text-slate-300 flex items-center gap-1.5">
+          <i data-lucide="play" class="w-3.5 h-3.5 text-emerald-400"></i>
+          <span>Emulator</span>
+        </span>
+        <div class="flex items-center gap-1.5">
+          <select id="deviceSizeSelect" class="px-2 py-1 rounded-lg bg-[#2B2D30] border border-[#393B40] text-[11px] text-slate-200">
+            <option value="mobile">Mobile</option>
+            <option value="tablet">Tablet</option>
+          </select>
+          <button id="refreshEmuBtn" type="button" class="px-2.5 py-1 rounded-lg bg-[#2B2D30] hover:bg-[#393B40] text-[11px] text-slate-200 border border-[#393B40]">Refresh</button>
+        </div>
+      </div>
+
+      <div id="emuBezel" class="w-full max-w-[320px] h-[540px] rounded-[34px] border-[8px] border-[#393B40] bg-black shadow-2xl flex flex-col overflow-hidden transition-all">
+        <div class="h-6 bg-[#111] px-4 flex items-center justify-between text-[10px] text-slate-300">
+          <span id="emuAppTitle" class="truncate font-semibold">My App</span>
+          <span>100%</span>
+        </div>
+        <iframe id="emuFrame" class="flex-1 w-full bg-white border-0" sandbox="allow-scripts allow-forms"></iframe>
+        <div class="h-8 bg-[#111] flex items-center justify-around text-slate-400 text-xs">
+          <span>◀</span><span>●</span><span>■</span>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Build APK(s) Output Modal -->
+  <div id="buildModal" class="hidden fixed inset-0 z-50 modal-bg flex items-center justify-center p-4">
+    <div class="bg-[#2B2D30] border border-[#393B40] rounded-2xl max-w-lg w-full shadow-2xl overflow-hidden">
+      <div class="px-5 py-3.5 border-b border-[#393B40] flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <i data-lucide="hammer" class="w-4 h-4 text-emerald-400"></i>
+          <h3 id="buildModalTitle" class="font-bold text-sm text-white">Build APK(s)</h3>
+        </div>
+        <button id="closeBuildModal" type="button" class="p-1 text-slate-400 hover:text-white">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div class="p-5 space-y-3 text-xs">
+        <pre id="gradleLog" class="bg-[#141517] border border-[#393B40] rounded-xl p-3 text-emerald-300 max-h-44 overflow-y-auto ide-scroll"></pre>
+        <p id="buildModalNote" class="text-slate-300 leading-relaxed"></p>
+        <div class="flex justify-end gap-2 pt-1">
+          <button id="downloadApkProjectBtn" type="button" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold"></button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="hidden fixed bottom-5 right-5 z-50 px-4 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-white text-xs font-medium shadow-xl"></div>
+
+  <script>
+    const SAMPLE_HTML = `<!DOCTYPE html>
+<html lang="mr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>श्री गोपीराज ग्रंथसूची</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { height: 100%; overflow: hidden; font-family: system-ui, sans-serif; background: #FAF6F0; color: #1F1714; }
+    .screen { height: 100vh; width: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px; text-align: center; }
+    .hidden { display: none !important; }
+    .title-card { background: #fff; border: 2px solid #D97706; border-radius: 20px; padding: 28px 22px; box-shadow: 0 10px 25px rgba(124,45,18,0.12); cursor: pointer; max-width: 300px; width: 100%; }
+    .title-card h1 { color: #7C2D12; font-size: 22px; margin-bottom: 8px; }
+    .title-card p { color: #57534E; font-size: 13px; }
+    .win-box { background: #fff; border-radius: 18px; padding: 20px; width: 100%; max-width: 300px; border: 1px solid #E7E5E4; }
+    .btn { margin-top: 14px; background: #7C2D12; color: #fff; border: 0; padding: 10px 18px; border-radius: 10px; font-weight: bold; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <div id="homeScreen" class="screen">
+    <div class="title-card" onclick="document.getElementById('homeScreen').classList.add('hidden');document.getElementById('nextWindow').classList.remove('hidden');">
+      <h1>श्री गोपीराज ग्रंथसूची</h1>
+      <p>पुढील विंडो उघडण्यासाठी येथे क्लिक करा →</p>
+    </div>
+  </div>
+  <div id="nextWindow" class="screen hidden">
+    <div class="win-box">
+      <h2 style="color:#7C2D12;font-size:18px;margin-bottom:8px;">मुख्य ग्रंथसूची विंडो</h2>
+      <p style="font-size:13px;color:#44403C;">स्क्रोल न करता थेट नवीन विंडो उघडली आहे.</p>
+      <button class="btn" onclick="document.getElementById('nextWindow').classList.add('hidden');document.getElementById('homeScreen').classList.remove('hidden');">← मागे जा</button>
+    </div>
+  </div>
+</body>
+</html>`;
+
+    const I18N = {
+      mr: {
+        hdrTitle: 'Android Studio — HTML ते APK बिल्डर',
+        hdrSub: 'PC • Tablet • Mobile सुसंगत',
+        buildMenuTxt: 'Build APK(s)',
+        optBuildApk: 'Build Bundle(s) / APK(s) → Build APK(s)',
+        optBuildZip: 'Android प्रोजेक्ट + Auto-APK (.zip)',
+        mobPanes: { config: 'सेटिंग्ज', code: 'कोड / सूचना', preview: 'प्रिव्ह्यू' },
+        cfgHeading: 'अ‍ॅप सेटिंग्ज (App Config)',
+        lblAppName: 'अ‍ॅपचे नाव (App Name)',
+        lblPkg: 'Package Name',
+        lblVer: 'आवृत्ती (Version)',
+        lblSdk: 'Target SDK',
+        lblUploadHtml: 'तुमची HTML फाइल अपलोड करा',
+        lblPermNet: 'INTERNET परवानगी (Online साठी)',
+        lblPermStorage: 'फोटो अपलोड व LocalStorage सपोर्ट',
+        treeTitle: 'तयार होणारा Android प्रोजेक्ट',
+        sugBoxTitle: 'स्मार्ट सूचना बॉक्स (Suggestion Box — HTML मध्ये थेट बदल)',
+        sugPh: 'उदा. स्क्रोल बंद करून अ‍ॅप नावावर क्लिक केल्यावर पुढची विंडो दाखवा...',
+        applySugTxt: 'बदल लागू करा',
+        chips: [
+          { id: 'noscroll', lbl: 'अ‍ॅप नावावर क्लिक → पुढची विंडो (No Scroll)' },
+          { id: 'dark', lbl: 'डार्क थीम (Dark Mode)' },
+          { id: 'light', lbl: 'पारंपारिक थीम (Light Mode)' },
+          { id: 'nav', lbl: 'तळाशी नेव्हिगेशन बार जोडा' }
+        ],
+        tabs: { html: 'index.html', java: 'MainActivity.java', manifest: 'AndroidManifest.xml', gradle: 'app/build.gradle', workflow: 'build-apk.yml' },
+        editorHintHtml: 'तुमचा HTML कोड येथे एडिट करा किंवा वरील सूचना बॉक्स वापरा.',
+        editorHintRo: 'हा स्वयंचलित तयार झालेला प्रोजेक्ट कोड आहे.',
+        buildModalTitle: 'Build APK(s) — Auto-APK आणि Android Studio',
+        buildModalNote: 'या .zip प्रोजेक्टमध्ये Android Studio फाइल्ससोबतच .github/workflows/build-apk.yml जोडलेले आहे. तुम्ही हा प्रोजेक्ट Android Studio मध्ये Build → Build APK(s) ने कंपाईल करू शकता किंवा GitHub वर टाकून मोबाईल/PC वरून थेट .apk डाउनलोड करू शकता.',
+        downloadApkProjectBtn: 'प्रोजेक्ट (.zip) डाउनलोड करा',
+        toastApplied: 'सूचनेनुसार HTML कोड आणि प्रिव्ह्यू अपडेट केला!',
+        toastZip: 'Android प्रोजेक्ट + Auto-APK (.zip) डाउनलोड झाला!',
+        toastCopy: 'कोड कॉपी केला!'
+      },
+      en: {
+        hdrTitle: 'Android Studio — HTML to APK Builder',
+        hdrSub: 'PC • Tablet • Mobile Compatible',
+        buildMenuTxt: 'Build APK(s)',
+        optBuildApk: 'Build Bundle(s) / APK(s) → Build APK(s)',
+        optBuildZip: 'Export Android Project + Auto-APK (.zip)',
+        mobPanes: { config: 'Config', code: 'Code / Prompt', preview: 'Preview' },
+        cfgHeading: 'App Configuration',
+        lblAppName: 'App Name',
+        lblPkg: 'Package Name',
+        lblVer: 'Version Name',
+        lblSdk: 'Target SDK',
+        lblUploadHtml: 'Upload Your HTML File',
+        lblPermNet: 'INTERNET Permission',
+        lblPermStorage: 'Photo Upload & LocalStorage Support',
+        treeTitle: 'Generated Project Structure',
+        sugBoxTitle: 'Smart Suggestion Box (Auto-Modify HTML)',
+        sugPh: 'e.g., Click app name to open next window without scrolling...',
+        applySugTxt: 'Apply to HTML',
+        chips: [
+          { id: 'noscroll', lbl: 'Tap App Title → Next Window (No Scroll)' },
+          { id: 'dark', lbl: 'Apply Dark Theme' },
+          { id: 'light', lbl: 'Apply Parchment Light Theme' },
+          { id: 'nav', lbl: 'Add Bottom App Bar' }
+        ],
+        tabs: { html: 'index.html', java: 'MainActivity.java', manifest: 'AndroidManifest.xml', gradle: 'app/build.gradle', workflow: 'build-apk.yml' },
+        editorHintHtml: 'Edit HTML below or use the Suggestion Box above to transform layout.',
+        editorHintRo: 'Auto-generated project configuration code.',
+        buildModalTitle: 'Build APK(s) — Auto-APK & Android Studio',
+        buildModalNote: 'This .zip includes both the Android Studio project and .github/workflows/build-apk.yml for cloud APK builds. Open in Android Studio (Build → Build APK(s)) or push to GitHub to download your compiled .apk on any PC, tablet, or phone.',
+        downloadApkProjectBtn: 'Download Project (.zip)',
+        toastApplied: 'HTML & Emulator Preview updated from suggestion!',
+        toastZip: 'Android Project + Auto-APK (.zip) downloaded!',
+        toastCopy: 'Code copied!'
+      }
+    };
+
+    let lang = 'mr';
+    let activeTab = 'html';
+    let mobPane = 'code';
+
+    function _s(v) {
+      if (typeof v !== 'string') return '';
+      return v.replace(/<script[^>]*>[\s\S]*?<\/script>/gi, '').replace(/javascript:/gi, '').trim();
+    }
+
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.classList.remove('hidden');
+      clearTimeout(window._tt);
+      window._tt = setTimeout(() => t.classList.add('hidden'), 2600);
+    }
+
+    function getCfg() {
+      const appName = (document.getElementById('appNameInput').value || 'MyHtmlApp').trim();
+      const pkg = (document.getElementById('pkgInput').value || 'com.example.htmlapp').trim().replace(/[^a-zA-Z0-9._]/g, '');
+      const ver = (document.getElementById('verInput').value || '1.0.0').trim();
+      const sdk = Number(document.getElementById('sdkInput').value) || 34;
+      const net = document.getElementById('permInternet').checked;
+      const storage = document.getElementById('permStorage').checked;
+      return { appName, pkg, ver, sdk, net, storage };
+    }
+
+    function genMainActivity(cfg) {
+      return `package ${cfg.pkg};
+
+import android.annotation.SuppressLint;
+import android.app.Activity;
+import android.content.Intent;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import androidx.appcompat.app.AppCompatActivity;
+
+public class MainActivity extends AppCompatActivity {
+    private WebView webView;
+    private ValueCallback<Uri[]> filePathCallback;
+    private static final int FILE_CHOOSER_REQ = 1001;
+
+    @SuppressLint("SetJavaScriptEnabled")
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        webView = new WebView(this);
+        setContentView(webView);
+
+        WebSettings settings = webView.getSettings();
+        settings.setJavaScriptEnabled(true);
+        settings.setDomStorageEnabled(true);
+        settings.setAllowFileAccess(true);
+        settings.setAllowFileAccessFromFileURLs(false);
+        settings.setAllowUniversalAccessFromFileURLs(false);
+        settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            settings.setSafeBrowsingEnabled(true);
+        }
+        settings.setLoadWithOverviewMode(true);
+        settings.setUseWideViewPort(true);
+
+        webView.setWebViewClient(new WebViewClient());
+        webView.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
+                filePathCallback = callback;
+                Intent intent = params.createIntent();
+                startActivityForResult(intent, FILE_CHOOSER_REQ);
+                return true;
+            }
+        });
+        webView.loadUrl("file:///android_asset/index.html");
+    }
+
+    @Override
+    protected void onActivityResult(int reqCode, int resCode, Intent data) {
+        super.onActivityResult(reqCode, resCode, data);
+        if (reqCode == FILE_CHOOSER_REQ && filePathCallback != null) {
+            Uri[] results = (resCode == Activity.RESULT_OK && data != null && data.getData() != null)
+                ? new Uri[]{ data.getData() } : null;
+            filePathCallback.onReceiveValue(results);
+            filePathCallback = null;
+        }
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (webView.canGoBack()) webView.goBack();
+        else super.onBackPressed();
+    }
+}`;
+    }
+
+    function genManifest(cfg) {
+      return `<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="${cfg.pkg}">
+
+    ${cfg.net ? '<uses-permission android:name="android.permission.INTERNET" />' : ''}
+    ${cfg.storage ? '<uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />' : ''}
+
+    <supports-screens android:smallScreens="true" android:normalScreens="true" android:largeScreens="true" android:xlargeScreens="true" />
+
+    <application
+        android:allowBackup="false"
+        android:label="@string/app_name"
+        android:supportsRtl="true"
+        android:resizeableActivity="true"
+        android:usesCleartextTraffic="false"
+        android:theme="@style/Theme.AppCompat.Light.NoActionBar">
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>`;
+    }
+
+    function genAppGradle(cfg) {
+      return `plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace '${cfg.pkg}'
+    compileSdk ${cfg.sdk}
+
+    defaultConfig {
+        applicationId "${cfg.pkg}"
+        minSdk 24
+        targetSdk ${cfg.sdk}
+        versionCode 1
+        versionName "${cfg.ver}"
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled true
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation 'androidx.appcompat:appcompat:1.7.0'
+}`;
+    }
+
+    function genWorkflowYml() {
+      return `name: Build Android APK
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v3
+      - name: Build Debug APK
+        run: gradle assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+`;
+    }
+
+    function applySuggestion(rawText) {
+      const s = (rawText || '').toLowerCase();
+      let html = document.getElementById('htmlEditor').value;
+      const cfg = getCfg();
+
+      if (s.includes('noscroll') || s.includes('scroll') || s.includes('स्क्रोल') || s.includes('नाव') || s.includes('window') || s.includes('विंडो') || s.includes('click') || s.includes('क्लिक')) {
+        const bodyMatch = html.match(/<body[^>]*>([\s\S]*?)<\/body>/i);
+        const existingInner = bodyMatch ? bodyMatch[1] : html;
+        if (!html.includes('id="homeScreen"')) {
+          html = `<!DOCTYPE html>
+<html lang="mr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>${cfg.appName}</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { height: 100%; overflow: hidden; font-family: system-ui, sans-serif; background: #FAF6F0; color: #1F1714; }
+    .screen { height: 100vh; width: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 20px; text-align: center; }
+    .hidden { display: none !important; }
+    .title-card { background: #fff; border: 2px solid #D97706; border-radius: 20px; padding: 28px 22px; box-shadow: 0 10px 25px rgba(124,45,18,0.12); cursor: pointer; max-width: 300px; width: 100%; }
+    .title-card h1 { color: #7C2D12; font-size: 22px; margin-bottom: 8px; }
+    .title-card p { color: #57534E; font-size: 13px; }
+    .win-box { background: #fff; border-radius: 18px; padding: 18px; width: 100%; max-width: 310px; max-height: 82vh; overflow: hidden; border: 1px solid #E7E5E4; }
+    .btn { margin-top: 12px; background: #7C2D12; color: #fff; border: 0; padding: 9px 16px; border-radius: 10px; font-weight: bold; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <div id="homeScreen" class="screen">
+    <div class="title-card" onclick="document.getElementById('homeScreen').classList.add('hidden');document.getElementById('nextWindow').classList.remove('hidden');">
+      <h1>${cfg.appName}</h1>
+      <p>पुढील विंडो उघडण्यासाठी अ‍ॅपच्या नावावर क्लिक करा →</p>
+    </div>
+  </div>
+  <div id="nextWindow" class="screen hidden">
+    <div class="win-box">
+      ${existingInner}
+      <button class="btn" onclick="document.getElementById('nextWindow').classList.add('hidden');document.getElementById('homeScreen').classList.remove('hidden');">← मागे जा</button>
+    </div>
+  </div>
+</body>
+</html>`;
+        } else {
+          html = html.replace(/<h1>[\s\S]*?<\/h1>/i, `<h1>${cfg.appName}</h1>`);
+        }
+      } else if (s.includes('dark') || s.includes('डार्क')) {
+        html = html.replace(/background:\s*#[0-9a-fA-F]{3,6}/g, 'background: #0F172A')
+                   .replace(/color:\s*#1F1714/g, 'color: #F8FAFC')
+                   .replace(/#fff\b/gi, '#1E293B');
+      } else if (s.includes('light') || s.includes('पारंपारिक')) {
+        html = html.replace(/background:\s*#0F172A/gi, 'background: #FAF6F0')
+                   .replace(/color:\s*#F8FAFC/gi, 'color: #1F1714')
+                   .replace(/#1E293B/gi, '#fff');
+      } else if (s.includes('nav') || s.includes('नेव्हिगेशन') || s.includes('bar')) {
+        if (!html.includes('id="appBottomBar"')) {
+          const bar = `\n  <div id="appBottomBar" style="position:fixed;bottom:0;left:0;right:0;height:48px;background:#4A1809;color:#FDE68A;display:flex;align-items:center;justify-content:space-around;font-size:12px;font-weight:bold;"><span>🏠 मुख्य</span><span>🔍 शोध</span><span>ℹ️ माहिती</span></div>\n</body>`;
+          html = html.replace(/<\/body>/i, bar);
+        }
+      } else {
+        const note = _s(rawText).replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        if (note && html.includes('</body>')) {
+          html = html.replace(/<\/body>/i, `\n  <div style="position:fixed;top:8px;left:8px;right:8px;background:#FEF3C7;color:#7C2D12;padding:6px 10px;border-radius:8px;font-size:11px;text-align:center;border:1px solid #F59E0B;">${note}</div>\n</body>`);
+        }
+      }
+
+      document.getElementById('htmlEditor').value = html;
+      updateEmulator();
+      showToast(I18N[lang].toastApplied);
+    }
+
+    function updateMobPanes() {
+      const isDesktop = window.innerWidth >= 1024;
+      ['config', 'code', 'preview'].forEach(p => {
+        const el = document.getElementById('pane-' + p);
+        if (isDesktop) el.classList.remove('hidden');
+        else el.classList.toggle('hidden', p !== mobPane);
+      });
+      document.querySelectorAll('.mob-pane-btn').forEach(btn => {
+        const act = btn.dataset.pane === mobPane;
+        btn.className = `mob-pane-btn py-1.5 rounded-lg text-center transition ${act ? 'bg-emerald-600 text-white' : 'bg-[#1E1F22] text-slate-300'}`;
+      });
+    }
+
+    function renderUI() {
+      const t = I18N[lang];
+      document.documentElement.lang = lang;
+      document.getElementById('hdrTitle').textContent = t.hdrTitle;
+      document.getElementById('hdrSub').textContent = t.hdrSub;
+      document.getElementById('buildMenuTxt').textContent = t.buildMenuTxt;
+      document.getElementById('optBuildApk').textContent = t.optBuildApk;
+      document.getElementById('optBuildZip').textContent = t.optBuildZip;
+      document.getElementById('cfgHeading').textContent = t.cfgHeading;
+      document.getElementById('lblAppName').textContent = t.lblAppName;
+      document.getElementById('lblPkg').textContent = t.lblPkg;
+      document.getElementById('lblVer').textContent = t.lblVer;
+      document.getElementById('lblSdk').textContent = t.lblSdk;
+      document.getElementById('lblUploadHtml').textContent = t.lblUploadHtml;
+      document.getElementById('lblPermNet').textContent = t.lblPermNet;
+      document.getElementById('lblPermStorage').textContent = t.lblPermStorage;
+      document.getElementById('treeTitle').textContent = t.treeTitle;
+
+      document.querySelectorAll('.mob-pane-btn').forEach(btn => {
+        btn.textContent = t.mobPanes[btn.dataset.pane];
+      });
+
+      document.querySelector('#sugBoxTitle span').textContent = t.sugBoxTitle;
+      document.getElementById('sugInput').placeholder = t.sugPh;
+      document.getElementById('applySugBtn').textContent = t.applySugTxt;
+      document.getElementById('sugChips').innerHTML = t.chips.map(c =>
+        `<button type="button" data-chip="${c.id}" class="sug-chip px-2.5 py-1 rounded-full bg-[#1E1F22] hover:bg-amber-600/20 border border-[#393B40] hover:border-amber-500/50 text-[11px] text-amber-200 transition">${c.lbl}</button>`
+      ).join('');
+
+      document.getElementById('buildModalTitle').textContent = t.buildModalTitle;
+      document.getElementById('buildModalNote').textContent = t.buildModalNote;
+      document.getElementById('downloadApkProjectBtn').textContent = t.downloadApkProjectBtn;
+
+      document.getElementById('langMrBtn').className = `px-2 py-1 rounded text-xs font-semibold ${lang === 'mr' ? 'bg-emerald-600 text-white' : 'text-slate-300'}`;
+      document.getElementById('langEnBtn').className = `px-2 py-1 rounded text-xs font-semibold ${lang === 'en' ? 'bg-emerald-600 text-white' : 'text-slate-300'}`;
+
+      document.querySelectorAll('.code-tab').forEach(btn => {
+        const key = btn.dataset.tab;
+        btn.textContent = t.tabs[key];
+        const act = activeTab === key;
+        btn.className = `code-tab px-3 py-1.5 rounded-t-lg text-xs font-semibold border-b-2 transition shrink-0 ${act ? 'bg-[#1E1F22] text-emerald-400 border-emerald-400' : 'text-slate-400 border-transparent hover:text-white'}`;
+      });
+
+      const cfg = getCfg();
+      document.getElementById('emuAppTitle').textContent = cfg.appName;
+
+      const htmlEd = document.getElementById('htmlEditor');
+      const roView = document.getElementById('readonlyCodeView');
+      if (activeTab === 'html') {
+        htmlEd.classList.remove('hidden');
+        roView.classList.add('hidden');
+        document.getElementById('editorHint').textContent = t.editorHintHtml;
+      } else {
+        htmlEd.classList.add('hidden');
+        roView.classList.remove('hidden');
+        document.getElementById('editorHint').textContent = t.editorHintRo;
+        if (activeTab === 'java') roView.textContent = genMainActivity(cfg);
+        if (activeTab === 'manifest') roView.textContent = genManifest(cfg);
+        if (activeTab === 'gradle') roView.textContent = genAppGradle(cfg);
+        if (activeTab === 'workflow') roView.textContent = genWorkflowYml();
+      }
+
+      updateMobPanes();
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function updateEmulator() {
+      const code = document.getElementById('htmlEditor').value;
+      document.getElementById('emuFrame').srcdoc = code;
+    }
+
+    async function buildAndroidZip() {
+      const cfg = getCfg();
+      const htmlCode = document.getElementById('htmlEditor').value;
+      const pkgPath = cfg.pkg.replace(/\./g, '/');
+      try {
+        if (!window.JSZip) throw new Error('JSZip not loaded');
+        const zip = new JSZip();
+        const root = zip.folder('MyHtmlApkApp');
+        root.file('settings.gradle', `rootProject.name = "${cfg.appName.replace(/"/g, '')}"\ninclude ':app'\n`);
+        root.file('build.gradle', `buildscript {\n  repositories { google(); mavenCentral() }\n  dependencies { classpath 'com.android.tools.build:gradle:8.2.2' }\n}\nallprojects { repositories { google(); mavenCentral() } }\n`);
+        root.folder('.github').folder('workflows').file('build-apk.yml', genWorkflowYml());
+        root.file('BUILD_APK_STEPS.txt', `OPTION 1 (Cloud Auto-APK - No Android Studio Needed):\n1. Push this folder to a GitHub repository.\n2. Open the 'Actions' tab -> 'Build Android APK' -> download 'app-debug-apk' (.apk).\n\nOPTION 2 (Local Android Studio):\n1. Open this folder in Android Studio.\n2. Click Build -> Build Bundle(s) / APK(s) -> Build APK(s).\n`);
+
+        const app = root.folder('app');
+        app.file('build.gradle', genAppGradle(cfg));
+        const main = app.folder('src').folder('main');
+        main.file('AndroidManifest.xml', genManifest(cfg));
+        main.folder('res').folder('values').file('strings.xml', `<resources>\n    <string name="app_name">${cfg.appName.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</string>\n</resources>\n`);
+        main.folder('assets').file('index.html', htmlCode);
+        main.folder('java').folder(pkgPath).file('MainActivity.java', genMainActivity(cfg));
+
+        const blob = await zip.generateAsync({ type: 'blob' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'MyHtmlApkApp-AutoAPK.zip';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        showToast(I18N[lang].toastZip);
+      } catch (e) {
+        const blob = new Blob([genMainActivity(cfg)], { type: 'text/plain;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'MainActivity.java';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+      }
+    }
+
+    function runBuildApksSequence() {
+      const cfg = getCfg();
+      const log = document.getElementById('gradleLog');
+      log.textContent = `> Task :app:preBuild\n> Package: ${cfg.pkg} (v${cfg.ver}, SDK ${cfg.sdk})\n> Bundling assets/index.html (${document.getElementById('htmlEditor').value.length} bytes)...\n> Adding .github/workflows/build-apk.yml for cloud APK build...\n> Ready: Android Studio (Build APK) or GitHub Actions (.apk artifact)`;
+      document.getElementById('buildModal').classList.remove('hidden');
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      document.getElementById('htmlEditor').value = SAMPLE_HTML;
+      renderUI();
+      updateEmulator();
+
+      window.addEventListener('resize', updateMobPanes);
+      document.querySelectorAll('.mob-pane-btn').forEach(btn => {
+        btn.addEventListener('click', () => { mobPane = btn.dataset.pane; updateMobPanes(); });
+      });
+
+      document.getElementById('langMrBtn').addEventListener('click', () => { lang = 'mr'; renderUI(); });
+      document.getElementById('langEnBtn').addEventListener('click', () => { lang = 'en'; renderUI(); });
+
+      document.querySelectorAll('.code-tab').forEach(btn => {
+        btn.addEventListener('click', () => { activeTab = btn.dataset.tab; renderUI(); });
+      });
+
+      ['appNameInput', 'pkgInput', 'verInput', 'sdkInput', 'permInternet', 'permStorage'].forEach(id => {
+        document.getElementById(id).addEventListener('input', renderUI);
+        document.getElementById(id).addEventListener('change', renderUI);
+      });
+
+      document.getElementById('htmlEditor').addEventListener('input', () => {
+        clearTimeout(window._emuTimer);
+        window._emuTimer = setTimeout(updateEmulator, 400);
+      });
+      document.getElementById('refreshEmuBtn').addEventListener('click', updateEmulator);
+
+      document.getElementById('deviceSizeSelect').addEventListener('change', (e) => {
+        const bez = document.getElementById('emuBezel');
+        if (e.target.value === 'tablet') {
+          bez.classList.remove('max-w-[320px]');
+          bez.classList.add('max-w-[440px]');
+        } else {
+          bez.classList.remove('max-w-[440px]');
+          bez.classList.add('max-w-[320px]');
+        }
+      });
+
+      document.getElementById('htmlFileInput').addEventListener('change', (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          document.getElementById('htmlEditor').value = ev.target.result;
+          updateEmulator();
+        };
+        reader.readAsText(file);
+      });
+
+      document.getElementById('copyCodeBtn').addEventListener('click', () => {
+        const txt = activeTab === 'html'
+          ? document.getElementById('htmlEditor').value
+          : document.getElementById('readonlyCodeView').textContent;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(txt).then(() => showToast(I18N[lang].toastCopy)).catch(() => {});
+        }
+      });
+
+      document.getElementById('applySugBtn').addEventListener('click', () => {
+        applySuggestion(document.getElementById('sugInput').value);
+      });
+      document.getElementById('sugChips').addEventListener('click', (e) => {
+        const btn = e.target.closest('.sug-chip');
+        if (btn) applySuggestion(btn.dataset.chip);
+      });
+
+      const bBtn = document.getElementById('buildMenuBtn');
+      const bPop = document.getElementById('buildMenuPop');
+      bBtn.addEventListener('click', (e) => { e.stopPropagation(); bPop.classList.toggle('hidden'); });
+      document.addEventListener('click', (e) => {
+        if (!bPop.contains(e.target) && !bBtn.contains(e.target)) bPop.classList.add('hidden');
+      });
+      document.getElementById('actionBuildApk').addEventListener('click', () => {
+        bPop.classList.add('hidden');
+        runBuildApksSequence();
+      });
+      document.getElementById('actionBuildZip').addEventListener('click', () => {
+        bPop.classList.add('hidden');
+        buildAndroidZip();
+      });
+      document.getElementById('closeBuildModal').addEventListener('click', () => document.getElementById('buildModal').classList.add('hidden'));
+      document.getElementById('downloadApkProjectBtn').addEventListener('click', () => {
+        document.getElementById('buildModal').classList.add('hidden');
+        buildAndroidZip();
+      });
+    });
+  </script>
+</body>
+</html>
